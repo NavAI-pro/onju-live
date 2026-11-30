@@ -47,6 +47,22 @@ Use about 5 seconds, ending on a pause. An 11 s prompt made most sentences run
 past their end; 9 s was less stable than 5 s. Voices unlike the training
 narrators clone less faithfully than the default voice.
 
+`--takes 3` generates each sentence three times and keeps the take closest to
+the prompt voice (speaker-embedding similarity). It triples the run time and
+gave only a marginal gain in tests.
+
+## Synthetic voices
+
+```bash
+.venv-tts/bin/python -m audiobook.make_voice --count 8 --out voices/synthetic
+```
+
+Generates candidate narrators with no voice prompt, so no real recording is
+cloned. Pick one by ear and pass it to `--voice`. These are voices the model
+produces natively, and it reproduced them more faithfully than an outside clip
+in tests. They still come from what the model learned in training, so a
+candidate can resemble a training narrator.
+
 ## Speed
 
 On a 4-core CPU the teacher with guidance runs about 2x slower than real time

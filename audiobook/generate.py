@@ -38,7 +38,26 @@ def _to_mp3(wav_path: Path, bitrate: str) -> Path:
     return mp3_path
 
 
-def render_chapter(engine, chapter: Chapter, wav_path: Path, args, limit: int | None) -> dict:
+def best_take(engine, matcher, sentence: str, index: int, args) -> tuple[np.ndarray, bool, float | None]:
+    """Generate up to `--takes` takes and keep the one closest to the narrator's voice.
+
+    A take that never reached end-of-speech only wins if every take failed;
+    `--retries` extra takes are made in that case.
+    """
+    best = None
+    for take in range(args.takes + args.retries):
+        seed = None if args.seed is None else args.seed + index + 100_000 * take
+        audio, complete = engine.synthesize(sentence, seed=seed)
+        similarity = round(matcher.similarity(audio, engine.sample_rate), 3) if matcher else None
+        candidate = (complete, similarity or 0.0, audio, similarity)
+        if best is None or candidate[:2] > best[:2]:
+            best = candidate
+        if take + 1 >= args.takes and best[0]:
+            break
+    return best[2], best[0], best[3]
+
+
+def render_chapter(engine, matcher, chapter: Chapter, wav_path: Path, args, limit: int | None) -> dict:
     """Synthesise one chapter into wav_path and return its manifest entry."""
     rate = engine.sample_rate
     silence = lambda seconds: np.zeros(int(seconds * rate), dtype=np.float32)  # noqa: E731
@@ -57,16 +76,15 @@ def render_chapter(engine, chapter: Chapter, wav_path: Path, args, limit: int | 
                     _write(wav, gap)
                     position += gap.size / rate
                 started = time.monotonic()
-                for attempt in range(args.retries + 1):
-                    seed = None if args.seed is None else args.seed + done + 100_000 * attempt
-                    audio, complete = engine.synthesize(sentence, seed=seed)
-                    if complete:
-                        break
+                audio, complete, similarity = best_take(engine, matcher, sentence, done, args)
                 _write(wav, audio)
                 duration = audio.size / rate
                 took = time.monotonic() - started
                 sentences.append(
-                    {"text": sentence, "start": round(position, 3), "duration": round(duration, 3), "complete": complete}
+                    {
+                        "text": sentence, "start": round(position, 3), "duration": round(duration, 3),
+                        "complete": complete, "voice_similarity": similarity,
+                    }
                 )
                 position += duration
                 done += 1
@@ -87,6 +105,7 @@ def main() -> None:
     parser.add_argument("--eos-threshold", type=float, default=-1.0)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--seed", type=int, default=0, help="makes a run repeatable")
+    parser.add_argument("--takes", type=int, default=1, help="takes per sentence; the closest to the voice is kept")
     parser.add_argument("--retries", type=int, default=2, help="re-tries for a sentence that never ends")
     parser.add_argument("--sentence-pause", type=float, default=0.45)
     parser.add_argument("--paragraph-pause", type=float, default=0.9)
@@ -116,7 +135,7 @@ def main() -> None:
 
     from audiobook.engine import Engine  # imported late: loading torch is slow
 
-    engine = None
+    engine = matcher = None
     for n, chapter in enumerate(chapters, 1):
         name = f"{n:03d}"
         final = out / f"{name}.{args.format}"
@@ -129,9 +148,13 @@ def main() -> None:
                 args.model_dir, args.voice, cfg=args.cfg, temp=args.temp,
                 eos_threshold=args.eos_threshold, threads=args.threads,
             )
+            if args.takes > 1:
+                from audiobook.select import VoiceMatcher
+
+                matcher = VoiceMatcher(args.voice or args.model_dir / "default_voice.wav")
         print(f"Chapter {n}/{len(chapters)}: {chapter.title or '(untitled)'}", flush=True)
         wav_path = out / f"{name}.wav"
-        entry = render_chapter(engine, chapter, wav_path, args, args.limit)
+        entry = render_chapter(engine, matcher, chapter, wav_path, args, args.limit)
         entry["file"] = (_to_mp3(wav_path, args.bitrate) if args.format == "mp3" else wav_path).name
         manifest["chapters"][name] = entry
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2))

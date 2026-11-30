@@ -29,6 +29,7 @@ _DECODERS = {
     "drifting": flow_lm_module.drifting_decode,
     "pointwise": flow_lm_module.pointwise_decode,
 }
+NO_VOICE = "none"
 _SAMPLER_STEPS = DEFAULT_SAMPLER_DECODE_STEPS
 _NOISE_CLAMP = DEFAULT_NOISE_CLAMP
 
@@ -83,9 +84,14 @@ class Engine:
             torch.set_num_threads(threads)
         self.cfg = cfg
         self.sample_rate = self.model.sample_rate
-        voice = Path(voice) if voice else model_dir / "default_voice.wav"
-        self.voice_state = self.model.get_state_for_audio_prompt(voice)
+        if voice == NO_VOICE:
+            # No prompt at all: the model invents a speaker, a different one per seed.
+            self.voice_state = self._unconditional_state(0)
+        else:
+            voice = Path(voice) if voice else model_dir / "default_voice.wav"
+            self.voice_state = self.model.get_state_for_audio_prompt(voice)
 
+    @torch.no_grad()
     def _unconditional_state(self, max_len: int):
         """The guidance branch: the same audio history with no voice and no text.
 
