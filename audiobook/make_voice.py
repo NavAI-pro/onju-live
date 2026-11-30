@@ -30,12 +30,13 @@ def main() -> None:
     parser.add_argument("--text", default=DEFAULT_TEXT, help="one sentence, about 5 seconds when read")
     parser.add_argument("--model-dir", type=Path, default=Path(DEFAULT_MODEL_DIR))
     parser.add_argument("--cfg", type=float, default=1.5)
+    parser.add_argument("--temp", type=float, help="sampling temperature; higher gives more varied voices (default 0.3)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()
 
     args.out.mkdir(parents=True, exist_ok=True)
-    engine = Engine(args.model_dir, NO_VOICE, cfg=args.cfg, threads=args.threads)
+    engine = Engine(args.model_dir, NO_VOICE, cfg=args.cfg, temp=args.temp, threads=args.threads)
     sentence = to_model_alphabet(args.text)
     for n in range(args.count):
         audio, complete = engine.synthesize(sentence, seed=args.seed + n)
