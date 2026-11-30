@@ -39,7 +39,8 @@ def main() -> None:
     engine = Engine(args.model_dir, NO_VOICE, cfg=args.cfg, temp=args.temp, threads=args.threads)
     sentence = to_model_alphabet(args.text)
     for n in range(args.count):
-        audio, complete = engine.synthesize(sentence, seed=args.seed + n)
+        take = engine.synthesize(sentence, seed=args.seed + n)
+        audio, complete = take.audio, take.complete
         path = args.out / f"voice_{args.seed + n:03d}.wav"
         with wave.open(str(path), "wb") as wav:
             wav.setnchannels(1)

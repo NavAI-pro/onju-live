@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import logging
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
@@ -66,6 +67,15 @@ def _load_model(model_dir: Path, temp: float | None, eos_threshold: float, rando
     )
 
 
+@dataclass
+class Take:
+    audio: np.ndarray  # mono float32
+    complete: bool  # reached end-of-speech
+    # What a long-form model needs to read the next sentence after this one.
+    tokens: torch.Tensor
+    latents: torch.Tensor
+
+
 class Engine:
     def __init__(
         self,
@@ -75,6 +85,7 @@ class Engine:
         temp: float | None = None,
         eos_threshold: float = -1.0,
         threads: int | None = None,
+        uncond_hears_previous: bool = True,
         _random_weights: bool = False,  # tests only: exercises the code path without the weights
     ):
         model_dir = Path(model_dir)
@@ -83,6 +94,7 @@ class Engine:
         if threads:
             torch.set_num_threads(threads)
         self.cfg = cfg
+        self.uncond_hears_previous = uncond_hears_previous
         self.sample_rate = self.model.sample_rate
         if voice == NO_VOICE:
             # No prompt at all: the model invents a speaker, a different one per seed.
@@ -113,8 +125,13 @@ class Engine:
         return z[:, -1].to(torch.float32)
 
     @torch.no_grad()
-    def synthesize(self, sentence: str, seed: int | None = None) -> tuple[np.ndarray, bool]:
-        """Return (mono float32 audio, reached_end_of_speech) for one sentence."""
+    def synthesize(self, sentence: str, seed: int | None = None, previous: Take | None = None) -> Take:
+        """Read one sentence.
+
+        `previous` is for the long-form models: the sentence is read after the
+        previous sentence's text and speech, `[voice][previous text][previous
+        speech][text]`, which keeps tone and pace continuous across sentences.
+        """
         model, lm = self.model, self.model.flow_lm
         if seed is not None:
             torch.manual_seed(seed)
@@ -131,15 +148,23 @@ class Engine:
             frames_after_eos = frames_guess + 2
         tokens = lm.conditioner.prepare(text)
         max_len = model._estimate_max_gen_len(tokens.shape[1])
+        bos = torch.full((1, 1, lm.ldim), float("nan"), dtype=lm.dtype)
 
         cond = copy.deepcopy(self.voice_state)
-        model._expand_kv_cache(cond, model._flow_lm_current_end(cond) + tokens.shape[1] + max_len)
-        model._run_flow_lm_and_increment_step(model_state=cond, text_tokens=tokens)
+        history = 0 if previous is None else previous.tokens.shape[1] + previous.latents.shape[1] + 1
+        model._expand_kv_cache(cond, model._flow_lm_current_end(cond) + history + tokens.shape[1] + max_len)
         guided = self.cfg != 1.0
-        uncond = self._unconditional_state(max_len) if guided else None
+        uncond = self._unconditional_state(history + max_len) if guided else None
+        if previous is not None:
+            speech = torch.cat([bos, previous.latents], dim=1)
+            model._run_flow_lm_and_increment_step(model_state=cond, text_tokens=previous.tokens)
+            model._run_flow_lm_and_increment_step(model_state=cond, backbone_input_latents=speech)
+            if guided and self.uncond_hears_previous:
+                model._run_flow_lm_and_increment_step(model_state=uncond, backbone_input_latents=speech)
+        model._run_flow_lm_and_increment_step(model_state=cond, text_tokens=tokens)
 
         decode = _DECODERS[lm.flow_type]
-        latent = torch.full((1, 1, lm.ldim), float("nan"), dtype=lm.dtype)
+        latent = bos
         latents: list[torch.Tensor] = []
         eos_step = None
         for step in range(max_len):
@@ -156,10 +181,11 @@ class Engine:
             latent = decode(partial(lm.flow_net, z), noise, model.sampler_decode_steps)[:, None, :]
             latents.append(latent)
 
+        latents_t = torch.cat(latents, dim=1)
         steps_per_latent = int(model.mimi.encoder_frame_rate / model.mimi.frame_rate)
         mimi_state = init_states(model.mimi, batch_size=1, sequence_length=len(latents) * steps_per_latent)
-        audio = model.mimi.decode_from_latent(torch.cat(latents, dim=1) * lm.emb_std + lm.emb_mean, mimi_state)
+        audio = model.mimi.decode_from_latent(latents_t * lm.emb_std + lm.emb_mean, mimi_state)
         audio = audio[0, 0].clamp(-1, 1).numpy().astype(np.float32)
         fade = min(self.sample_rate // 200, audio.size)  # 5 ms, hides the decoder's start-up click
         audio[:fade] *= np.linspace(0, 1, fade, dtype=np.float32)
-        return audio, eos_step is not None
+        return Take(audio, eos_step is not None, tokens, latents_t)
