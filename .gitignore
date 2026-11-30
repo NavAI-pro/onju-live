@@ -34,3 +34,8 @@ logs/
 # Claude
 .claude/
 waveshare/secrets.h
+
+# Audiobook generation
+models/
+out/
+.venv-tts/

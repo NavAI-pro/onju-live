@@ -26,9 +26,10 @@ Homepage = "https://github.com/justLV/onju-voice"
 Repository = "https://github.com/justLV/onju-v2"
 
 [tool.setuptools.packages.find]
-include = ["pipeline*"]
+include = ["pipeline*", "audiobook*"]
 
 [project.optional-dependencies]
 asr = ["fastapi", "uvicorn", "parakeet-mlx", "python-multipart"]
 tts-local = ["mlx-audio>=0.3.1"]
 mic = ["pyaudio"]
+audiobook = ["pocket-tts==4.0.1", "huggingface_hub"]
