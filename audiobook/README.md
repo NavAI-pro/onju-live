@@ -36,6 +36,14 @@ its own and joined with a pause. Cyrillic input is not converted.
 
 pocket-tts has no classifier-free guidance, which the teacher needs (1.5).
 `audiobook/engine.py` adds it on the backbone output, using a branch with no
-voice and no text as the unconditional one. **This has not been checked against
-the training code or the real weights yet** — if the teacher sounds wrong,
-compare with `--cfg 1.0` and fix `Engine.synthesize`.
+voice and no text as the unconditional one. With the real weights this gives
+clear speech and every sentence ends cleanly, but the recipe is **not confirmed
+against the training code**. Other unconditional branches (voice kept, padded
+text) scored the same on a Whisper transcription check, which is too noisy for
+Uzbek to tell them apart. Judge by ear against `samples/teacher_24l.wav`, and
+change `Engine.synthesize` if the training code differs.
+
+## Speed
+
+On a 4-core CPU the teacher with guidance runs about 2x slower than real time
+(3 minutes of audio in about 6 minutes); `--cfg 1.0` is about real time.
