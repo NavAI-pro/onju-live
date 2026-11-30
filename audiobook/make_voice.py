@@ -1,11 +1,15 @@
-"""Invent narrator voices with no voice prompt, so no real person is cloned.
+"""Sample narrator voices from the model with no voice prompt.
 
     python -m audiobook.make_voice --count 8 --out voices/synthetic
 
 Each candidate is the model reading one sentence with nothing to imitate; the
 speaker it lands on differs per seed. Listen, pick one, and pass it to
-`audiobook.generate --voice`. The voices come from what the model learned in
-training, so a candidate can still resemble a training narrator.
+`audiobook.generate --voice`.
+
+These are NOT rights-free voices. With no prompt the model falls back on the
+narrators it was trained on, and the candidates can be recognisably one of
+them. Treat a candidate like a clone of that narrator: use it only with their
+consent.
 """
 
 import argparse

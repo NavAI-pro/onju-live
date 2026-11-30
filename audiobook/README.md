@@ -57,11 +57,13 @@ gave only a marginal gain in tests.
 .venv-tts/bin/python -m audiobook.make_voice --count 8 --out voices/synthetic
 ```
 
-Generates candidate narrators with no voice prompt, so no real recording is
-cloned. Pick one by ear and pass it to `--voice`. These are voices the model
-produces natively, and it reproduced them more faithfully than an outside clip
-in tests. They still come from what the model learned in training, so a
-candidate can resemble a training narrator.
+Samples candidate narrators with no voice prompt. Pick one by ear and pass it
+to `--voice`. The model reproduces these more faithfully than an outside clip.
+
+**They are not rights-free.** With no prompt the model falls back on its
+training narrators: the candidates are all similar male voices and have been
+recognised as a specific real narrator. Treat one like a clone of that person
+and use it only with their consent.
 
 ## Speed
 
