@@ -86,6 +86,18 @@ class Engine:
         voice = Path(voice) if voice else model_dir / "default_voice.wav"
         self.voice_state = self.model.get_state_for_audio_prompt(voice)
 
+    def _unconditional_state(self, max_len: int):
+        """The guidance branch: the same audio history with no voice and no text.
+
+        It keeps the BOS marker the model always saw before a voice in training;
+        without it the cloned voice drifts more from sentence to sentence.
+        """
+        model, lm = self.model, self.model.flow_lm
+        state = init_states(lm, batch_size=1, sequence_length=max_len + 1)
+        if lm.insert_bos_before_voice:
+            model._run_flow_lm_and_increment_step(model_state=state, audio_conditioning=lm.bos_before_voice)
+        return state
+
     def _backbone_step(self, state, latent: torch.Tensor) -> torch.Tensor:
         lm = self.model.flow_lm
         latent = torch.where(torch.isnan(latent), lm.bos_emb, latent)
@@ -118,8 +130,7 @@ class Engine:
         model._expand_kv_cache(cond, model._flow_lm_current_end(cond) + tokens.shape[1] + max_len)
         model._run_flow_lm_and_increment_step(model_state=cond, text_tokens=tokens)
         guided = self.cfg != 1.0
-        # Unconditional branch: the same audio history with no voice and no text.
-        uncond = init_states(lm, batch_size=1, sequence_length=max_len) if guided else None
+        uncond = self._unconditional_state(max_len) if guided else None
 
         decode = _DECODERS[lm.flow_type]
         latent = torch.full((1, 1, lm.ldim), float("nan"), dtype=lm.dtype)

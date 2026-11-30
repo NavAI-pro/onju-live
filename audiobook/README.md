@@ -35,13 +35,17 @@ its own and joined with a pause. Cyrillic input is not converted.
 ## Guidance
 
 pocket-tts has no classifier-free guidance, which the teacher needs (1.5).
-`audiobook/engine.py` adds it on the backbone output, using a branch with no
-voice and no text as the unconditional one. With the real weights this gives
-clear speech and every sentence ends cleanly, but the recipe is **not confirmed
-against the training code**. Other unconditional branches (voice kept, padded
-text) scored the same on a Whisper transcription check, which is too noisy for
-Uzbek to tell them apart. Judge by ear against `samples/teacher_24l.wav`, and
-change `Engine.synthesize` if the training code differs.
+`audiobook/engine.py` adds it on the backbone output; the unconditional branch
+has no voice and no text, only the BOS marker. This is **not confirmed against
+the training code**, but it was the best of five variants measured: with the
+default voice it matches `samples/teacher_24l.wav` on speaker similarity and
+DNSMOS, and it keeps a cloned voice steadier across sentences than the others.
+
+## Voice prompts
+
+Use about 5 seconds, ending on a pause. An 11 s prompt made most sentences run
+past their end; 9 s was less stable than 5 s. Voices unlike the training
+narrators clone less faithfully than the default voice.
 
 ## Speed
 
