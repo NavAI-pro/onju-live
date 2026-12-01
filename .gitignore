@@ -40,3 +40,4 @@ models/
 out/
 .venv-tts/
 .venv-sfx/
+.venv-ace/
