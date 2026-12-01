@@ -39,3 +39,4 @@ waveshare/secrets.h
 models/
 out/
 .venv-tts/
+.venv-sfx/
