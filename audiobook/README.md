@@ -7,10 +7,18 @@ Independent of the speaker pipeline; it only borrows its number normaliser.
 ## Setup
 
 ```bash
+HF_TOKEN=hf_... bash audiobook/setup_local.sh      # everything below, plus the sound-design tools
+```
+
+or by hand:
+
+```bash
 uv venv .venv-tts --python 3.12
 uv pip install --python .venv-tts/bin/python -e ".[audiobook]"
-HF_TOKEN=hf_... .venv-tts/bin/python -m audiobook.download   # teacher-24l, 1.3 GB
+HF_TOKEN=hf_... .venv-tts/bin/python -m audiobook.download teacher-24l-longform   # the default model, 1.3 GB
 ```
+
+`ffmpeg` must be on the PATH for MP3 output.
 
 ## Use
 
@@ -69,3 +77,13 @@ and use it only with their consent.
 
 On a 4-core CPU the teacher with guidance runs about 2x slower than real time
 (3 minutes of audio in about 6 minutes); `--cfg 1.0` is about real time.
+
+## Sound design
+
+`audiobook/sound/` adds effects and music under a finished chapter, placed by sentence.
+Start with the rules in [sound/README.md](sound/README.md).
+
+## Notes
+
+[NOTES.md](NOTES.md) records what has been read so far, the voices chosen, measurements,
+and what is still open.

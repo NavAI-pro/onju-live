@@ -41,3 +41,7 @@ out/
 .venv-tts/
 .venv-sfx/
 .venv-ace/
+
+# Local tool checkouts and caches
+.third_party/
+.cache/
